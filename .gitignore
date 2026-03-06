@@ -1,0 +1,45 @@
+# Environments
+.env
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Frontend
+dashboard/node_modules/
+dashboard/build/
+dashboard/dist/
+.npm/
+
+# Data and models
+*.pth
+*.pt
+*.h5
+*.pickle
+*.pkl
+data/
+data.zip
+nih_dataset/
+
+# Logs and databases
+*.log
+*.sqlite3
+
+# Test coverage
+.coverage
+htmlcov/
+.pytest_cache/
