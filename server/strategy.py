@@ -97,5 +97,12 @@ class GMISStrategy(fl.server.strategy.FedAvg):
 
         self.round_history.append(round_data)
 
+        # Save model checkpoint for clinical deployment
+        if aggregated:
+            os.makedirs("checkpoints", exist_ok=True)
+            checkpoint_path = f"checkpoints/gmis_round_{server_round}.npz"
+            np.savez(checkpoint_path, *aggregated)
+            print(f"[STRATEGY] Global model saved to {checkpoint_path}")
+
         return fl.common.ndarrays_to_parameters(aggregated), \
                {'round': server_round, 'n_clean': len(clean_indices)}

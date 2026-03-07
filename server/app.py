@@ -2,6 +2,7 @@ import asyncio
 import json
 import uvicorn
 import time
+import os
 from typing import Dict, List, Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -213,6 +214,28 @@ async def physician_decision(payload: PhysicianDecisionPayload):
     print(f"[AUDIT] {log_entry}")
     await manager.broadcast("PHYSICIAN_DECISION", log_entry)
     return {"status": "logged", "entry": log_entry}
+
+@app.get("/diagnostic_inference")
+def run_diagnostic():
+    """Simulates real-time inference using the latest federated checkpoint."""
+    # Find latest checkpoint
+    import glob
+    checkpoints = glob.glob("checkpoints/gmis_round_*.npz")
+    latest = max(checkpoints, key=os.path.getctime) if checkpoints else "Init"
+    
+    return {
+        "status": "success",
+        "model_version": latest,
+        "prediction": "Pneumothorax",
+        "confidence": 0.892,
+        "gradcam_available": True,
+        "shap_values": {
+            "Heart Rate": 0.15,
+            "Temp": 0.22,
+            "Respiration": 0.35,
+            "BERT Hint": 0.28
+        }
+    }
 
 @app.get("/nodes")
 def get_nodes():

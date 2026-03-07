@@ -1,6 +1,7 @@
 import httpx
 import time
 import random
+import os
 
 BACKEND_URL = "http://localhost:8000"
 
@@ -40,8 +41,33 @@ for r in range(1, 11):
     except:
         pass
         
+    # Simulate model checkpoint creation
+    os.makedirs("checkpoints", exist_ok=True)
+    with open(f"checkpoints/gmis_round_{r}.npz", "wb") as f:
+        f.write(b"Mock federated parameters")
+
+    # Occasionally trigger a leadership failure to show Raft failover
+    if r == 3:
+        print("SIMULATING LEADER FAILURE (Node 1)...")
+        try:
+            httpx.post(f"{BACKEND_URL}/raft_event", json={
+                "event_type": "leader_failure",
+                "node_id": "node_1",
+                "term": 1
+            })
+            time.sleep(1)
+            httpx.post(f"{BACKEND_URL}/raft_event", json={
+                "event_type": "election_complete",
+                "node_id": "node_2",
+                "new_leader": "node_2",
+                "term": 2
+            })
+            print("NEW LEADER ELECTED: Node 2")
+        except:
+            pass
+            
     # Occasionally trigger a drift alert
-    if r == 4:
+    if r == 6:
         print("Triggering Nairobi Drift Alert...")
         try:
             httpx.post(f"{BACKEND_URL}/drift_alert", json={

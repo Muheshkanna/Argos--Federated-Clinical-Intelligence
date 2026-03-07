@@ -3,6 +3,10 @@ from pysyncobj.batteries import ReplDict, ReplList
 import numpy as np
 import asyncio
 import time
+import httpx
+import os
+
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 
 class GMISLeaderNode(SyncObj):
     """
@@ -22,21 +26,15 @@ class GMISLeaderNode(SyncObj):
       - Contribution Health Score computation
     """
 
-    def __init__(self, self_addr: str, partner_addrs: list):
-        """
-        self_addr:     "hostname:port" for this node, e.g. "node1:4321"
-        partner_addrs: list of all other nodes' addresses
-        """
+    def __init__(self, self_addr: str, partner_addrs: list, node_id: str):
         super().__init__(self_addr, partner_addrs)
-
-        # Replicated state — synchronized across ALL nodes via Raft log
-        self._round_gradients    = ReplDict()   # {f"{round}:{node_id}": gradient_bytes}
-        self._contribution_scores = ReplDict()  # {node_id: float} — stake weights
-        self._round_status       = ReplDict()   # {round_id: 'in_progress'/'complete'}
-
-        # Local only — not replicated (each node maintains its own cache)
-        self._cached_gradients = {}   # {node_id: (gradient, round_id)}
+        self.node_id = node_id
+        self._round_gradients    = ReplDict()
+        self._contribution_scores = ReplDict()
+        self._round_status       = ReplDict()
+        self._cached_gradients = {}
         self._current_round    = 0
+        self._last_leader_state = False
 
     # ── @replicated: these methods run on ALL nodes via Raft log replication ──
 
@@ -118,3 +116,30 @@ class GMISLeaderNode(SyncObj):
 
         print(f"[RECOVERY] Round {round_id}: {recovered} gradients recovered from cache")
         return recovered
+
+    def run_leader_loop(self):
+        """Monitors and reports leadership state."""
+        self._last_leader_state = False
+        while True:
+            current_leader = self.isNodeLeader()
+            if current_leader != self._last_leader_state:
+                print(f"[{self.node_id}] Leadership changed: {current_leader}")
+                try:
+                    event_type = "election_complete" if current_leader else "leader_failure"
+                    httpx.post(f"{BACKEND_URL}/raft_event", json={
+                        "event_type": event_type,
+                        "node_id": self.node_id,
+                        "term": self.getTerm(),
+                        "new_leader": self.node_id if current_leader else None
+                    }, timeout=1.0)
+                except Exception:
+                    pass
+                
+                self._last_leader_state = current_leader
+            time.sleep(2.0)
+
+def start_raft_node(self_port: int, peer_ports: list, node_id: str):
+    """Factory for nodes."""
+    self_addr = f"localhost:{self_port}"
+    partner_addrs = [f"localhost:{p}" for p in peer_ports]
+    return GMISLeaderNode(self_addr, partner_addrs, node_id)

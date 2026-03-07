@@ -1,7 +1,7 @@
 import os
 import threading
 import time
-from raft_leader.node import start_raft_node
+from raft_leader.leader_node import start_raft_node
 from client.client import HospitalClient
 import flwr as fl
 
@@ -18,10 +18,10 @@ def main():
     image_dir = "data/images"
 
     print(f"[{node_id}] Initializing Raft Node on port {raft_port}...")
-    raft_node = start_raft_node(raft_port, peer_ports, hospital_id)
+    raft_node = start_raft_node(raft_port, peer_ports, node_id)
     
     # Background thread for Raft election loop
-    threading.Thread(target=raft_node.run_election_loop, daemon=True).start()
+    threading.Thread(target=raft_node.run_leader_loop, daemon=True).start()
     
     time.sleep(5) # Let Raft stabilize
     

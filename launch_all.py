@@ -32,7 +32,7 @@ try:
         "NODE_ID": "node_1",
         "HOSPITAL_ID": "hospital_1",
         "SELF_ADDR": "localhost:4321",
-        "PEER_ADDRS": "localhost:4322",
+        "PEER_ADDRS": "localhost:4322,localhost:4323",
         "FLOWER_SERVER": "localhost:8080"
     }
     node1_proc = start_process("NODE 1", ["-m", "client.run_node"], node1_env)
@@ -42,10 +42,20 @@ try:
         "NODE_ID": "node_2",
         "HOSPITAL_ID": "hospital_2",
         "SELF_ADDR": "localhost:4322",
-        "PEER_ADDRS": "localhost:4321",
+        "PEER_ADDRS": "localhost:4321,localhost:4323",
         "FLOWER_SERVER": "localhost:8080"
     }
     node2_proc = start_process("NODE 2", ["-m", "client.run_node"], node2_env)
+
+    # 4. Start Hospital Node 3
+    node3_env = {
+        "NODE_ID": "node_3",
+        "HOSPITAL_ID": "hospital_3",
+        "SELF_ADDR": "localhost:4323",
+        "PEER_ADDRS": "localhost:4321,localhost:4322",
+        "FLOWER_SERVER": "localhost:8080"
+    }
+    node3_proc = start_process("NODE 3", ["-m", "client.run_node"], node3_env)
 
     print("\n--- ALL SYSTEMS RUNNING. PIPING OUTPUT ---\n")
 
@@ -69,10 +79,15 @@ try:
         if line2:
             print(f"[NODE 2] {line2.strip()}")
 
+        line3 = node3_proc.stdout.readline()
+        if line3:
+            print(f"[NODE 3] {line3.strip()}")
+
 except KeyboardInterrupt:
     print("Shutting down...")
     server_proc.terminate()
     node1_proc.terminate()
     node2_proc.terminate()
+    node3_proc.terminate()
 except Exception as e:
     print(f"Error: {e}")
