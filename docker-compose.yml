@@ -1,0 +1,95 @@
+version: "3.9"
+
+networks:
+  gmis_net:
+    driver: bridge
+
+services:
+
+  # ── FastAPI Backend ─────────────────────────────────────────────────────────
+  fastapi_backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: gmis_backend
+    ports:
+      - "8000:8000"
+    networks: [gmis_net]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: uvicorn server.app:app --host 0.0.0.0 --port 8000 --reload
+
+  # ── Flower Federated Server ─────────────────────────────────────────────────
+  flower_server:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: gmis_flower_server
+    depends_on:
+      fastapi_backend:
+        condition: service_healthy
+    networks: [gmis_net]
+    ports:
+      - "8080:8080"
+    environment:
+      - BACKEND_URL=http://fastapi_backend:8000
+    command: python -m server.flower_server --num_rounds=50
+
+  # ── Raft + Hospital Nodes ──────────────────────────────────────────────────
+  node_1:
+    build: { context: ., dockerfile: Dockerfile.backend }
+    container_name: gmis_node_1
+    depends_on: [flower_server]
+    networks: [gmis_net]
+    environment:
+      - NODE_ID=node_1
+      - SELF_ADDR=node_1:4321
+      - PEER_ADDRS=node_2:4321,node_3:4321,node_4:4321,node_5:4321
+      - HOSPITAL_ID=hospital_1
+      - BACKEND_URL=http://fastapi_backend:8000
+      - FLOWER_SERVER=flower_server:8080
+    command: python -m client.run_node
+
+  node_2:
+    build: { context: ., dockerfile: Dockerfile.backend }
+    container_name: gmis_node_2
+    depends_on: [flower_server]
+    networks: [gmis_net]
+    environment:
+      - NODE_ID=node_2
+      - SELF_ADDR=node_2:4321
+      - PEER_ADDRS=node_1:4321,node_3:4321,node_4:4321,node_5:4321
+      - HOSPITAL_ID=hospital_2
+      - BACKEND_URL=http://fastapi_backend:8000
+      - FLOWER_SERVER=flower_server:8080
+    command: python -m client.run_node
+
+  node_3:
+    build: { context: ., dockerfile: Dockerfile.backend }
+    container_name: gmis_node_3
+    depends_on: [flower_server]
+    networks: [gmis_net]
+    environment:
+      - NODE_ID=node_3
+      - SELF_ADDR=node_3:4321
+      - PEER_ADDRS=node_1:4321,node_2:4321,node_4:4321,node_5:4321
+      - HOSPITAL_ID=hospital_3
+      - BACKEND_URL=http://fastapi_backend:8000
+      - FLOWER_SERVER=flower_server:8080
+      - SIMULATE_DRIFT=true
+      - DRIFT_AFTER_ROUND=8
+    command: python -m client.run_node
+
+  # ── React Dashboard ─────────────────────────────────────────────────────────
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile.dashboard
+    container_name: gmis_dashboard
+    ports:
+      - "3000:80"
+    depends_on: [fastapi_backend]
+    networks: [gmis_net]
