@@ -14,5 +14,3 @@ pytorch-grad-cam==1.5.0
 transformers==4.37.0
 pillow==10.2.0
 opencv-python==4.9.0.80
-lucide-react==0.300.0
-recharts==2.10.0
