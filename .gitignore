@@ -31,15 +31,20 @@ dashboard/dist/
 *.h5
 *.pickle
 *.pkl
-data/
+/data/
 data.zip
 nih_dataset/
 
 # Logs and databases
 *.log
 *.sqlite3
+*.db
+*.db-shm
+*.db-wal
 
 # Test coverage
 .coverage
 htmlcov/
 .pytest_cache/
+
+checkpoints/

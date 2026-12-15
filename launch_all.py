@@ -4,8 +4,10 @@ import os
 import sys
 import threading
 
-# Ensure we use the venv python
-python_exe = os.path.join("venv", "Scripts", "python.exe") if os.name == "nt" else os.path.join("venv", "bin", "python")
+# Prefer the Python 3.11 .venv if present (or current venv interpreter), falling back to venv
+_venv_311 = os.path.join(".venv", "Scripts", "python.exe") if os.name == "nt" else os.path.join(".venv", "bin", "python")
+_venv_legacy = os.path.join("venv", "Scripts", "python.exe") if os.name == "nt" else os.path.join("venv", "bin", "python")
+python_exe = sys.executable if os.path.exists(_venv_311) and os.path.abspath(sys.executable) == os.path.abspath(_venv_311) else (_venv_311 if os.path.exists(_venv_311) else _venv_legacy)
 
 def stream_output(label, process):
     try:
@@ -40,7 +42,7 @@ def start_process(label, command, env=None):
 
 try:
     # 1. Start Flower Server (Aggregator)
-    server_proc = start_process("SERVER", ["-m", "server.flower_server"], {"NUM_ROUNDS": "5"})
+    server_proc = start_process("SERVER", ["-m", "server.flower_server"], {"NUM_ROUNDS": os.getenv("NUM_ROUNDS", "5")})
     time.sleep(10) # Wait for server to bind
 
     # 2. Start Hospital Node 1

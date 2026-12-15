@@ -14,6 +14,9 @@ services:
     container_name: gmis_backend
     ports:
       - "8000:8000"
+    environment:
+      - AUDIT_SERVICE_URL=http://audit_service:8090
+      - AUDIT_API_KEY=${AUDIT_API_KEY:-}
     networks: [gmis_net]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/"]
@@ -36,6 +39,8 @@ services:
       - "8080:8080"
     environment:
       - BACKEND_URL=http://fastapi_backend:8000
+      - AUDIT_SERVICE_URL=http://audit_service:8090
+      - AUDIT_API_KEY=${AUDIT_API_KEY:-}
     command: python -m server.flower_server --num_rounds=50
 
   # ── Raft + Hospital Nodes ──────────────────────────────────────────────────
@@ -93,3 +98,22 @@ services:
       - "3000:80"
     depends_on: [fastapi_backend]
     networks: [gmis_net]
+
+  # ── ASP.NET Core Audit Service ──────────────────────────────────────────────
+  audit_service:
+    build:
+      context: ./audit-service
+      dockerfile: Dockerfile
+    container_name: gmis_audit_service
+    ports:
+      - "8090:8090"
+    environment:
+      - ASPNETCORE_URLS=http://+:8090
+      - ConnectionStrings__AuditDb=Data Source=/data/audit.db
+      - AUDIT_API_KEY=${AUDIT_API_KEY:-change-me-local-dev-key}
+    volumes:
+      - audit_data:/data
+    networks: [gmis_net]
+
+volumes:
+  audit_data:

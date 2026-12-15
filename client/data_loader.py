@@ -25,7 +25,18 @@ class ChestXrayDataset(Dataset):
         df['Patient_ID'] = df['Image Index'].str.split('_').str[0].astype(int)
         
         low, high = HOSPITAL_SPLITS[hospital_id]
-        self.df = df[(df['Patient_ID'] >= low) & (df['Patient_ID'] <= high)].reset_index(drop=True)
+        smoke_test = os.getenv("ARGOS_SMOKE_TEST", "").lower() in ("1", "true", "yes")
+        if smoke_test:
+            # Opt-in smoke test only: reuse existing images on disk when hospital_2/3 images are missing.
+            # Metrics produced in smoke-test mode are NOT valid model results.
+            available = df[df['Image Index'].apply(lambda name: os.path.isfile(os.path.join(image_dir, str(name))))]
+            hospital_keys = list(HOSPITAL_SPLITS.keys())
+            shard_idx = hospital_keys.index(hospital_id) if hospital_id in hospital_keys else 0
+            max_samples = max(1, int(os.getenv("ARGOS_SMOKE_MAX_SAMPLES", "16")))
+            self.df = available.iloc[shard_idx::len(hospital_keys)].head(max_samples).reset_index(drop=True)
+            print(f"[{hospital_id}] SMOKE TEST MODE: loaded {len(self.df)} existing-image samples (NOT valid results).")
+        else:
+            self.df = df[(df['Patient_ID'] >= low) & (df['Patient_ID'] <= high)].reset_index(drop=True)
         
         self.image_dir = image_dir
         self.transform = transform or self._default_transform()

@@ -62,6 +62,14 @@ class GMISLeaderNode(SyncObj):
 
     # ── Leader-only operations ────────────────────────────────────────────────
 
+    def isNodeLeader(self) -> bool:
+        """Compatibility wrapper for pysyncobj's _isLeader()."""
+        return bool(self._isLeader())
+
+    def getTerm(self) -> int:
+        """Compatibility wrapper for pysyncobj's _getTerm()."""
+        return int(self._getTerm())
+
     def aggregate_round(self, round_id: int, expected_nodes: list) -> np.ndarray:
         """
         CALLED ONLY BY THE CURRENT RAFT LEADER.

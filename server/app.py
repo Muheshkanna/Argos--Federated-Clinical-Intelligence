@@ -3,11 +3,14 @@ import json
 import uvicorn
 import time
 import os
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from server.audit_client import fetch_audit_rounds, load_local_env
+
+load_local_env()
 import numpy as np
 import random
 
@@ -124,8 +127,8 @@ class RaftEventPayload(BaseModel):
     event_type: str
     node_id: str
     term: int
-    new_leader: str = None
-    round_id: int = None
+    new_leader: Optional[str] = None
+    round_id: Optional[int] = None
     gradients_recovered: int = 0
     election_duration_ms: float = 0
 
@@ -560,6 +563,11 @@ def run_diagnostic():
 @app.get("/nodes")
 def get_nodes():
     return node_states
+
+@app.get("/audit/rounds")
+def get_audit_rounds(runId: Optional[str] = None, limit: int = 100):
+    """Proxies persisted round audit history from the ASP.NET Core audit service."""
+    return fetch_audit_rounds(run_id=runId, limit=limit)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

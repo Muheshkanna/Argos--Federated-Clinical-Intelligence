@@ -3,8 +3,11 @@ import numpy as np
 from typing import List, Tuple, Optional, Dict
 from flwr.common import FitRes, Parameters, Scalar
 from flwr.server.client_proxy import ClientProxy
+from datetime import datetime, timezone
 import httpx
 import os
+import uuid
+from server.audit_client import send_round_audit
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 
@@ -14,8 +17,9 @@ class GMISStrategy(fl.server.strategy.FedAvg):
     Inherits FedAvg and overrides aggregate_fit to add safety checks.
     """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, run_id: Optional[str] = None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.run_id = run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
         self.round_history = []    # Tracks per-round metrics for drift API
 
     def aggregate_fit(
@@ -94,6 +98,24 @@ class GMISStrategy(fl.server.strategy.FedAvg):
             httpx.post(f"{BACKEND_URL}/training_round", json=round_data, timeout=1.0)
         except Exception as e:
             print(f"[STRATEGY] Failed to report to dashboard: {e}")
+
+        participating_client_ids = [
+            str(fit_res.metrics.get("hospital_id") or client.cid)
+            for client, fit_res in results
+        ]
+        send_round_audit(
+            run_id=self.run_id,
+            round_number=server_round,
+            participating_client_ids=participating_client_ids,
+            client_count=len(participating_client_ids),
+            metrics={
+                "global_accuracy": float(round_data["global_accuracy"]),
+                "global_loss": float(round_data["global_loss"]),
+                "nodes_participated": float(round_data["nodes_participated"]),
+                "nodes_quarantined": float(round_data["nodes_quarantined"]),
+                "duration_seconds": float(round_data["duration_seconds"]),
+            },
+        )
 
         self.round_history.append(round_data)
 

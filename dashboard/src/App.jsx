@@ -6,6 +6,7 @@ import LeaderElection from "./components/LeaderElection";
 import DriftMonitor from "./components/DriftMonitor";
 import DiagnosticView from "./components/DiagnosticView";
 import DriftAlertBanner from "./components/DriftAlertBanner";
+import AuditHistory from "./components/AuditHistory";
 
 export default function App() {
     const { nodeStates, raftState, trainingHistory, driftAlerts, raftEvents, trainingStatus, diagnosticCase, connected } = useGMISSocket();
@@ -93,6 +94,7 @@ export default function App() {
                     ["election", "Leader Election"],
                     ["drift", "Drift Monitor"],
                     ["diagnostic", "Diagnostic View"],
+                    ["audit", "Audit History"],
                 ].map(([key, label]) => (
                     <button key={key} onClick={() => setActiveTab(key)} style={{
                         padding: "10px 20px", border: "none", background: "none", cursor: "pointer",
@@ -119,6 +121,7 @@ export default function App() {
                 {activeTab === "election" && <div style={{ gridColumn: "span 2" }}><LeaderElection raftState={raftState} raftEvents={raftEvents} nodeStates={nodeStates} trainingStatus={trainingStatus} /></div>}
                 {activeTab === "drift" && <div style={{ gridColumn: "span 2" }}><DriftMonitor trainingHistory={trainingHistory} nodeStates={nodeStates} driftAlerts={driftAlerts} /></div>}
                 {activeTab === "diagnostic" && <div style={{ gridColumn: "span 2" }}><DiagnosticView diagnosticCase={diagnosticCase} nodeStates={nodeStates} raftState={raftState} /></div>}
+                {activeTab === "audit" && <div style={{ gridColumn: "span 2" }}><AuditHistory /></div>}
             </div>
         </div>
     );

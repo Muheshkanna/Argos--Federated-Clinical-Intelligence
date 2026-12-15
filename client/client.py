@@ -3,6 +3,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from opacus import PrivacyEngine
+from opacus.validators import ModuleValidator
 from model.fusion import GMISFusionModel
 from client.data_loader import ChestXrayDataset
 
@@ -12,7 +13,20 @@ class HospitalClient(fl.client.NumPyClient):
     def __init__(self, hospital_id: str, csv_path: str, image_dir: str):
         self.hospital_id = hospital_id
         # Layer 2: The Multi-modal AI Model (Fusion)
-        self.model = GMISFusionModel(num_classes=14).to(DEVICE)
+        raw_model = GMISFusionModel(num_classes=14)
+        # Opacus 1.4.0's ModuleValidator.fix calls torch.load without weights_only=False (PyTorch 2.6+ default)
+        orig_torch_load = torch.load
+        torch.load = lambda *args, **kwargs: orig_torch_load(*args, **{**kwargs, "weights_only": kwargs.get("weights_only", False)})
+        try:
+            self.model = ModuleValidator.fix(raw_model).to(DEVICE)
+        finally:
+            torch.load = orig_torch_load
+
+        # Freeze unused sub-model classifier heads so Opacus computes per-sample gradients for every trainable param
+        for unused_head in (self.model.cnn.classifier, self.model.nlp.classifier, self.model.lstm.classifier):
+            for param in unused_head.parameters():
+                param.requires_grad = False
+
         self.criterion = nn.BCEWithLogitsLoss()
 
         dataset = ChestXrayDataset(csv_path, image_dir, hospital_id)
@@ -20,8 +34,11 @@ class HospitalClient(fl.client.NumPyClient):
 
         self.local_distribution = dataset.get_label_distribution()
 
-        # Optimizer for the fusion head and frozen backbones
-        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=1e-4)
+        # Optimizer for the trainable fusion head and backbones
+        self.optimizer = torch.optim.Adam(
+            [p for p in self.model.parameters() if p.requires_grad],
+            lr=1e-4,
+        )
         
         # Differential Privacy (Layer 3)
         self.privacy_engine = PrivacyEngine()
@@ -49,7 +66,10 @@ class HospitalClient(fl.client.NumPyClient):
         self.model.train()
 
         total_loss = 0
+        steps = 0
         for images, notes, vitals, labels in self.train_loader:
+            if len(images) == 0:
+                continue
             images = images.to(DEVICE)
             vitals = vitals.to(DEVICE)
             labels = labels.to(DEVICE)
@@ -61,8 +81,9 @@ class HospitalClient(fl.client.NumPyClient):
             loss.backward()
             self.optimizer.step()
             total_loss += loss.item()
+            steps += 1
 
-        avg_loss = total_loss / len(self.train_loader)
+        avg_loss = total_loss / max(1, steps)
         print(f"[{self.hospital_id}] Fusion Update Complete. Loss: {avg_loss:.4f}")
         
         return self.get_parameters(config={}), len(self.train_loader.dataset), \
@@ -72,13 +93,17 @@ class HospitalClient(fl.client.NumPyClient):
         self.set_parameters(parameters)
         self.model.eval()
         total_loss = 0
+        steps = 0
 
         with torch.no_grad():
             for images, notes, vitals, labels in self.train_loader:
+                if len(images) == 0:
+                    continue
                 images, vitals, labels = images.to(DEVICE), vitals.to(DEVICE), labels.to(DEVICE)
                 outputs = self.model(images, notes, vitals)
                 loss = self.criterion(outputs, labels)
                 total_loss += loss.item()
+                steps += 1
 
-        return total_loss / len(self.train_loader), \
+        return total_loss / max(1, steps), \
                len(self.train_loader.dataset), {'loss': total_loss}

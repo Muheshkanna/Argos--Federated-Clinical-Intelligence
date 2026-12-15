@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AuditService.Tests/AuditService.Tests.csproj" />
+  <Project Path="AuditService/AuditService.csproj" />
+</Solution>
